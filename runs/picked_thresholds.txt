@@ -1,0 +1,3 @@
+lowRatio 1.25
+highRatio 1.5
+picked from: adaptive_1.25_1.5 mean score after 3.29 ± 1.36

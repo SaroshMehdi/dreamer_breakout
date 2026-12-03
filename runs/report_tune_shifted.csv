@@ -1,0 +1,4 @@
+method,seeds,score before,mean score after,final score,steps to 50%,mean length,updates,env steps,minutes
+adaptive_1.1_1.25,3,5.45 ± 0.81,3.00 ± 1.82,4.26 ± 2.69,5000 ± 1000 (1 not reached),12.02 ± 1.71,6000 ± 0,12000 ± 0,14.63 ± 0.40
+adaptive_1.25_1.5,3,5.45 ± 0.81,3.29 ± 1.36,4.71 ± 1.18,6667 ± 2494,12.31 ± 0.44,6000 ± 0,12000 ± 0,14.53 ± 0.20
+adaptive_1.5_2.0,3,5.45 ± 0.81,2.85 ± 1.71,4.07 ± 2.54,6000 ± 0 (1 not reached),13.43 ± 0.95,6000 ± 0,12000 ± 0,13.38 ± 1.52

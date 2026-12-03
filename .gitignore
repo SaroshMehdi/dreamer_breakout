@@ -1,0 +1,23 @@
+# checkpoints, replay buffers and per-run logs are large; keep only the summary reports
+runs/*
+!runs/report_*
+!runs/picked_thresholds.txt
+!runs/pipeline_log.txt
+runs_v2/*
+!runs_v2/report_*
+!runs_v2/picked.json
+!runs_v2/pipeline_log.txt
+*.pt
+*.npz
+*.gif
+# third-party papers (copyrighted); keep only our own documents
+docs/2301.04104v2.pdf
+docs/coplanner.pdf
+docs/s41586-025-08744-2.pdf
+# the v1 code goes into the first commit instead
+v1_backup/
+__pycache__/
+*.pyc
+.claude/settings.local.json
+# design tool scratch files
+.superdesign/tmp/
