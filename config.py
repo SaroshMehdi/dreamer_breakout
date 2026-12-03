@@ -35,14 +35,34 @@ class Config:
     repScale: float = 0.1
     freeNats: float = 1.0
     unimix: float = 0.01
+    # fixed, random, adaptive (latent KL), disagree (ensemble), gap (imagined vs real reward), openloop (blind multi-step error)
     horizonMode: str = "fixed"
     horizon: int = 15
     horizonProbs: str = ""
+    # discrete: only 5, 10, 15; continuous: any length from minHorizon to maxHorizon
+    horizonMap: str = "discrete"
+    minHorizon: int = 5
+    maxHorizon: int = 15
     errorAlpha: float = 0.01
     lowRatio: float = 1.25
     highRatio: float = 1.5
+    openTau: float = 1.5
     calibSteps: int = 5000
     baselineError: float = -1.0
+    # the first steps of every game start from an empty memory, so they are left out of the error signals
+    warmSteps: int = 3
+    ensemble: int = 0
+    ensembleFitSteps: int = 2000
+    probeEvery: int = 4
+    probeWindow: int = 2000
+    probeWarm: int = 5
+    gapAlpha: float = 0.001
+    # error-driven exploration: fixed keeps entropyScale; adaptive multiplies it by 1 + entBoost * (ratio - 1), at most entMaxMult,
+    # where ratio is the chosen signal (kl, disagree or gap) over its normal-rules level
+    entMode: str = "fixed"
+    entSignal: str = "kl"
+    entBoost: float = 5.0
+    entMaxMult: float = 10.0
     gamma: float = 0.997
     lam: float = 0.95
     entropyScale: float = 3e-4

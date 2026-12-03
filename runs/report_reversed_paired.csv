@@ -1,0 +1,6 @@
+method,minus adaptive: mean score after,95% bootstrap CI,wins,seeds
+fixed5,+0.08,"[-0.47, +0.68]",6/10,10
+fixed10,-0.23,"[-0.93, +0.50]",5/10,10
+fixed15,-0.10,"[-0.61, +0.46]",4/10,10
+random,+0.41,"[-0.03, +0.84]",7/10,10
+yoked,+0.17,"[-0.15, +0.52]",6/10,10

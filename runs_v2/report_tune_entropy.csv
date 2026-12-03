@@ -1,0 +1,4 @@
+method,seeds,recovered,score before,mean score after,mean after (recovered only),final score,median steps to 50%,mean length,minutes
+fixed15_ent0.0003,5,3/5,5.32 ± 0.65,2.56 ± 1.66,3.85 ± 0.67,3.92 ± 1.91,8000,15.00 ± 0.00,24.07 ± 1.75
+fixed15_ent0.001,5,5/5,5.32 ± 0.65,3.13 ± 1.26,3.13 ± 1.26,4.60 ± 1.18,6000,15.00 ± 0.00,23.68 ± 2.04
+fixed15_ent0.003,5,5/5,5.32 ± 0.65,3.31 ± 1.27,3.31 ± 1.27,5.07 ± 1.41,6000,15.00 ± 0.00,23.17 ± 1.83

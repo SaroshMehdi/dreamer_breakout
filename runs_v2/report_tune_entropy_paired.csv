@@ -1,0 +1,3 @@
+method,minus fixed15_ent0.0003: mean score after,95% bootstrap CI,wins,seeds
+fixed15_ent0.001,+0.57,"[+0.02, +1.07]",4/5,5
+fixed15_ent0.003,+0.75,"[+0.32, +1.24]",5/5,5

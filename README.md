@@ -12,50 +12,75 @@ pip install -r requirements.txt
 
 That gives CPU PyTorch, which is enough: the model is under 1M parameters. To try the RX 9060 XT, install AMD's PyTorch for Windows build instead of the normal `torch` (steps on AMD's page: https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installryz/windows/install-pytorch.html). The code uses the GPU by itself when `torch.cuda.is_available()` is True. Force one with `--device cpu` or `--device cuda`.
 
-## Run the full experiment
+## Run the full experiment (v2)
 
-Each stage skips runs that are already finished, so you can stop and restart. `--parallel 4` runs four trainings at once on CPU.
+v2 writes to `runs_v2/` and reuses the v1 baseline checkpoints in `runs/seed*/base` (`--baseRoot runs`), so no baseline has to be retrained. Every stage skips finished runs, so you can stop and restart. The v1 code is kept in `v1_backup/`.
 
-1. Baseline under normal rules, one per seed.
+One command runs everything and prints how many runs that is and roughly how long it takes:
 ```
-python experiment.py --stage base --seeds 0 1 2 --parallel 3
+python run_all.py --root runs_v2 --baseRoot runs --device cuda --parallel 4
 ```
-2. Tune the adaptive thresholds on the tuning rule only.
+The cheaper order, by hand:
+
+1. Tune the entropy bonus on `shifted` (fixed15, 5 seeds x 3 values). These runs also log every error signal, so the signal table shows which signals are worth tuning.
 ```
-python experiment.py --stage tune --seeds 0 1 2 --parallel 3
-python report.py --rule tune_shifted
+python experiment.py --stage tune_entropy --root runs_v2 --baseRoot runs --seeds 0 1 2 3 4 --parallel 5 --device cuda
+python report.py --root runs_v2 --baseRoot runs --rule tune_entropy
+python experiment.py --stage pick_entropy --root runs_v2 --baseRoot runs
 ```
-3. Evaluate all methods on the evaluation rules, using the best thresholds from step 2.
+2. Tune thresholds for the signals that separate stuck from recovered runs (picked settings go to `runs_v2/picked.json`).
 ```
-python experiment.py --stage eval --seeds 0 1 2 --rules reversed noisy --lowRatio 1.25 --highRatio 1.5 --parallel 3
+python experiment.py --stage tune --root runs_v2 --baseRoot runs --seeds 0 1 2 3 4 --tuneMethods gap disagree --parallel 5 --device cuda
+python experiment.py --stage pick --root runs_v2 --baseRoot runs --tuneMethods gap disagree
 ```
-4. Tables and plots, one per rule.
+3. Evaluate on the evaluation rules, plus a second and third noise level.
 ```
-python report.py --rule reversed
-python report.py --rule noisy
+python experiment.py --stage eval --root runs_v2 --baseRoot runs --seeds 0 1 2 3 4 5 6 7 8 9 --rules reversed noisy --methods fixed5 fixed10 fixed15 adaptive gap disagree random yoked --parallel 5 --device cuda
+python experiment.py --stage eval --root runs_v2 --baseRoot runs --seeds 0 1 2 3 4 5 6 7 8 9 --rules noisy --noiseProb 0.5 --methods fixed5 fixed15 adaptive gap disagree random --parallel 5 --device cuda
+```
+4. Reports: per-method table, paired table and signal table, one set per rule (`noisy0.5` for the extra level).
+```
+python report.py --root runs_v2 --baseRoot runs --rule reversed
 ```
 5. Gameplay demo: real game, what the model expected, and prediction error, with the rule switched halfway.
 ```
 python play.py runs/seed0/base/latest.pt --steps 300 --switchAt 150 --switchTo reversed --out demo.gif
 ```
 
-Results land in `runs/seed<N>/<rule>/<method>/`, and the report in `runs/report_<rule>.csv` and `.png`.
-
 For a single run by hand, use `train.py` directly, for example:
 ```
-python train.py --resume runs/seed0/base/latest.pt --rule reversed --horizonMode adaptive --replayKeep 1000 --logDir runs/test --totalSteps 37000
+python train.py --resume runs/seed0/base/latest.pt --rule reversed --horizonMode gap --ensemble 5 --replayKeep 1000 --logDir runs_v2/test --totalSteps 37000
 ```
-`plot.py runs/seed0/base runs/test --changeStep 25000` plots individual runs.
 
-## Prediction error signal and length rule
+## Error signals and length rules
 
-All of this is in `train.py` (`pickHorizon`) and `agent.py` (`act`).
+All of this is in `train.py` (`Signals`, `calibrate`, `pickHorizon`) and `agent.py` (`act`, `probe`, `disagreement`).
 
-- **Raw error.** At every real game step `t`, before acting, the world model has a guess for the next latent state, `p(z_t | h_t)`. After seeing the frame it has `q(z_t | h_t, x_t)`. The raw error is `s_t = KL[ q(z_t | h_t, x_t) || p(z_t | h_t) ]` in nats, summed over the 16 latents.
-- **Smoothed error.** `e_t = 0.99 * e_(t-1) + 0.01 * s_t`, carried across games.
-- **Baseline.** `b` is the mean of `s_t` over the last 5,000 real steps under normal rules. It is frozen at the moment of the rule change and never updated after, and `e` starts from `b`.
-- **Length rule.** Before each training update: imagine 15 steps if `e_t / b <= lowRatio`, 10 steps if `lowRatio < e_t / b <= highRatio`, and 5 steps if `e_t / b > highRatio`.
-- **Thresholds.** Defaults are `lowRatio = 1.25` and `highRatio = 1.5`. They are tuned over the grid (1.1, 1.25), (1.25, 1.5), (1.5, 2.0) on the `shifted` rule only, picking the pair with the highest mean score after the change. `shifted` is never used for evaluation, and `experiment.py` refuses to evaluate on it.
+**Why v1's signal did not work.** v1 used one signal: the latent KL `s_t = KL[q(z_t | h_t, x_t) || p(z_t | h_t)]`, smoothed and divided by its normal-rules level. The 10-seed `reversed` data showed three problems:
+- It measures one step ahead over the whole screen, not whether imagination is wrong about reward. In runs that never recovered, the KL was *lower* (0.65-0.81) than in runs that did (0.83-1.27).
+- It depends on how the agent plays. The first step of every game has KL ~4.5 against ~1.05 elsewhere (empty memory). A stuck agent's games last 11 steps instead of ~70, so these steps are ~9% of the data instead of ~1.4%.
+- It cannot tell "still learning" from "cannot be predicted", so under `noisy` it never falls back.
+
+**v2 signals.** Each is divided by its own normal-rules level, so 1 means "as accurate as usual". All four are logged in every run, whatever the method, so they can be compared as change detectors.
+
+| Method | Signal | What it measures |
+|---|---|---|
+| `adaptive` | `klRatio` | the v1 latent KL, now leaving out the first `warmSteps` (3) steps of every game |
+| `disagree` | `disRatio` | spread of `--ensemble` extra prior heads around their mean. They read only `h` and have their own optimizer, so they never change the world model. They agree on a broad guess for noise that cannot be predicted, and disagree on what they have not learned yet (COPlanner's idea). |
+| `gap` | `gapRatio` | imagined reward per step divided by real reward per step. In v1's stuck runs imagination promised 1.3-2x the reward the agent actually got; in recovered runs the two matched. |
+| `openloop` | `openH` | blind multi-step error: follow 5 real frames, then predict 15 steps with the real actions and no frames, and record reward + frame error at each depth. The length is the depth just before the first one whose error is more than `openTau` times its normal level. |
+
+**Normal-rules levels (calibration).** At the rule change, before replay is trimmed, `calibrate` plays 5,000 steps under normal rules on a separate game without training or storing anything (KL, disagreement, real reward), and runs 100 probes on the newest normal-rules replay (imagined reward, open-loop curve). Older checkpoints have no ensemble heads, so they are fitted first on the same replay (2,000 updates of the heads only).
+
+**Length rules.** `--horizonMap discrete` (default) uses 15 / 10 / 5 with `lowRatio` and `highRatio` as before; `continuous` uses any length from `minHorizon` (5) to `maxHorizon` (15), on a straight line between the two thresholds. `random` and `yoked` follow the same set of lengths.
+
+**Error-driven exploration (`entadapt`).** The v1 data pointed at the actor, not the model, as what decides recovery. So `entadapt` uses the same error signals to raise the entropy bonus instead of changing the imagination length. `entSignal` and `entBoost` are tuned on `shifted` (grid: kl or gap, x 3 or 10). This follows Adaptive Entropy Scheduling (Tracking Drift, ICML 2026), so it is a baseline taken from prior work, not our contribution.
+
+**What else changed in v2.**
+- `--entropyScale` is tuned on `shifted` (`tune_entropy`). v1's policy had entropy 0.05-0.09 nats out of 1.10, so after a change it almost never tried the other button. 18 of 60 `reversed` runs never recovered at all, and that decided most of the differences between methods.
+- A resumed run never goes back to random prefill (v1 would, for any `--replayKeep` under `prefillSteps`).
+- Novelty bound: the wiped memory is now the state every game starts from (`rssm.step` of zeros). v1 used a plain zero `h` that the model never sees in training, which is likely why it flagged 35-39% of normal steps.
+- `report.py` reports how many runs recovered, the mean among recovered runs, paired per-seed differences with bootstrap 95% intervals (all methods start from the same checkpoint per seed), and a median steps-to-50% where "not reached" counts as "later than the window" instead of being dropped.
 
 ## Experiment protocol
 
@@ -73,9 +98,11 @@ All of this is in `train.py` (`pickHorizon`) and `agent.py` (`act`).
 | Method | Imagination length |
 |---|---|
 | `fixed5`, `fixed10`, `fixed15` | always that length |
-| `adaptive` | chosen from prediction error by the rule above |
+| `adaptive`, `disagree`, `gap`, `openloop` | chosen from that error signal by the rules above |
 | `random` | 5, 10 or 15 picked uniformly at random for each update |
-| `yoked` | random, but with the same share of 5, 10 and 15 that the adaptive run of the same seed and rule used |
+| `yoked` | random, but with the same share of each length that the adaptive run of the same seed and rule used (`yoked_gap` copies the gap run, and so on) |
+| `entadapt` | always 15, but the entropy bonus is multiplied by `1 + entBoost x (ratio - 1)` (at most 10x) while the `entSignal` ratio (kl, disagree or gap) is above normal |
+| `entyoked` | always 15, with a constant entropy bonus equal to the average that the entadapt run of the same seed and rule used |
 
 **What each comparison tells us**
 
@@ -83,6 +110,8 @@ All of this is in `train.py` (`pickHorizon`) and `agent.py` (`act`).
 - adaptive vs `fixed5`: is the gain just from shorter imagination.
 - adaptive vs `random`: is the gain just from mixing lengths.
 - adaptive vs `yoked`: same amount of each length, only the timing differs. A gain here comes from the error signal itself.
+- `entadapt` vs `fixed15`: does using the error signal to drive exploration help, instead of the imagination length?
+- `entadapt` vs `entyoked`: same average exploration, only the timing differs.
 
 **Budgets (the same for every method)**
 
@@ -146,24 +175,16 @@ Each run folder has `episodes.csv` (one row per game) and `train.csv` (losses, e
 | Replay at a rule change | not covered | keeps the newest 1,000 steps | with all old data the agent did not recover in 12,000 steps |
 | Imagination length | fixed 15 | fixed, random or adaptive | our extension |
 
-## First results (seed 0 only, reversed controls, CPU test run in `sample_run/`)
+## Related work (searched Dec 2026)
 
-Baseline: score per game rose from about 0.4 (random play) to about 5 in 25,000 steps, in 22 minutes on one slow CPU core. Reversing the controls dropped it to about 0.5. The smoothed prediction error peaked at roughly 1.5 to 2 times its normal level in the first few hundred steps, then fell back near normal within about 2,000 steps as the model retrained on new data. So the adaptive method only shortens imagination for a short window (mean length 13.2).
+No paper found does this exact study: choosing Dreamer's imagination length from prediction error to recover after an abrupt rule change, with yoked controls. Each part has prior work, so the contribution is the recovery question and the controls, not the adaptive-horizon idea itself.
 
-| Method | Mean score after | Final score | Steps to 50% | Mean length | Minutes |
-|---|---|---|---|---|---|
-| fixed5 | 1.33 | 2.66 | 10,000 | 5.0 | 6.2 |
-| fixed10 | 0.92 | 2.79 | 12,000 | 10.0 | 8.5 |
-| fixed15 | 1.14 | 2.73 | 12,000 | 15.0 | 11.0 |
-| adaptive | 1.46 | 3.18 | 10,000 | 13.2 | 10.0 |
-| random | 1.07 | 2.59 | 12,000 | 9.9 | 8.4 |
-| yoked | 1.19 | 2.55 | not reached | 13.2 | 10.1 |
+- **Adapting the horizon from model error, under fixed rules.** Jiang et al. (IJCAI 2016) show a shorter horizon can beat the true one when the model is learned (theory for our hypothesis). STEVE (NeurIPS 2018) weights horizons by ensemble uncertainty. DMVE (arXiv 2009.09593) picks the horizon per state from reconstruction error in a Dreamer-style agent, the closest earlier method. Also AdaMVE (1912.11206), Bhatia et al. (2206.02380), M2AC (NeurIPS 2020), MACURA (2405.19014), Infoprop (ICLR 2025; separates noise that cannot be predicted from model error), COPlanner (ICLR 2024), ELVIS (2605.04709; shrinks lambda instead of H), LucidWM (2609.37156).
+- **World models after a change.** LoCA (ICML 2022): DreamerV2 adapts poorly to local changes. Curious Replay (ICML 2023). Changepoint-Aware World Models (2609.18950): DreamerV3 detects a change from its own prediction error and flushes stale replay, which is the "use the error to trim replay" idea, already published. Replay retention under dynamics shift (2609.18167): forgetting helps after large permanent shifts. Imagined rollouts are kinematic (2607.05966): the model's error stays flat while reward collapses, like our low KL in stuck runs. Zollicoffer et al. (ICML 2025): novelty bound.
+- **The actor is the bottleneck.** Dream Rehearsal (2607.19749): in DreamerV3 the world model keeps old knowledge while the actor loses the behavior. Primacy bias in model-based RL (2310.15017). Tracking Drift / AES (ICML 2026, 2601.19624): raise the entropy bonus when prediction error rises.
 
-This is one seed with untuned default thresholds, so the gaps between methods are not evidence yet. It shows that every method runs, drops and starts to recover inside the 12,000-step budget. The three-seed run is what answers the question.
+## v1 results (in `runs/`)
 
-Replay check (same seed, lengths 5 and 15): with all old replay data kept, neither recovered within 12,000 steps (`sample_run/results_full_replay.png`). That is why the protocol keeps only the newest 1,000 steps.
+10 seeds on `reversed`, 3 on `noisy`, thresholds 1.25 / 1.5. Paired against adaptive, no method differs reliably: `random` +0.41 (95% CI -0.03 to +0.84), `yoked` +0.17, `fixed5` +0.08, `fixed15` -0.10. Recovered within 12,000 steps: fixed5 6/10, fixed10 4/10, fixed15 4/10, adaptive 7/10, random 8/10, yoked 6/10. On `noisy` every method scores 2.25-2.37. Full tables: `runs/report_reversed*.csv`; the v1 report files as first written are in `v1_backup/runs/`.
 
-## Not done yet
-
-- Threshold tuning on `shifted` (the tune stage is written and tested, but only on a tiny run).
-- Seeds 1 and 2, and the `noisy` evaluation.
+The v1 tuning on `shifted` was also decided by stuck runs: seed 1 never recovered with two of the three threshold pairs.

@@ -23,10 +23,12 @@ class Replay:
         self.ptr = (self.ptr + 1) % self.capacity
         self.size = min(self.size + 1, self.capacity)
 
-    def sample(self, batchSize, length, numActions, device):
+    def sample(self, batchSize, length, numActions, device, recent=None):
         # windows are counted from the oldest step so they never cross the write position
         oldest = self.ptr if self.size == self.capacity else 0
-        starts = np.random.randint(0, self.size - length + 1, size=batchSize)
+        # recent: only start inside the newest `recent` steps
+        low = max(0, self.size - recent) if recent else 0
+        starts = np.random.randint(low, self.size - length + 1, size=batchSize)
         idx = (oldest + starts[:, None] + np.arange(length)[None]) % self.capacity
         isFirst = self.isFirst[idx].copy()
         isFirst[:, 0] = True
@@ -44,6 +46,18 @@ class Replay:
     def save(self, path):
         n = self.size
         np.savez_compressed(path, obs=self.obs[:n], prevAction=self.prevAction[:n], reward=self.reward[:n], isFirst=self.isFirst[:n], cont=self.cont[:n], ptr=self.ptr)
+
+    def trim(self, keep):
+        # keep only the newest `keep` steps, in time order
+        if keep < 0 or keep >= self.size:
+            return
+        oldest = self.ptr if self.size == self.capacity else 0
+        order = (oldest + np.arange(self.size - keep, self.size)) % self.capacity
+        for name in ["obs", "prevAction", "reward", "isFirst", "cont"]:
+            array = getattr(self, name)
+            array[:keep] = array[order]
+        self.size = keep
+        self.ptr = keep % self.capacity
 
     def load(self, path, keep=-1):
         data = np.load(path)
