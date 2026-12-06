@@ -1,0 +1,5 @@
+signal,"first 2000 steps, all runs","last 4000 steps, recovered","last 4000 steps, stuck",runs (recovered/stuck)
+klRatio,1.00 ± 0.50,1.13 ± 0.44,0.87 ± 0.23,67/13
+disRatio,n/a,n/a,n/a,67/13
+gapRatio,1.28 ± 0.09,1.03 ± 0.04,1.31 ± 0.13,67/13
+openH,13.98 ± 2.34,12.78 ± 3.26,14.79 ± 0.74,67/13

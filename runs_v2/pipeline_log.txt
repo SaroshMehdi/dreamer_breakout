@@ -1,0 +1,36 @@
+[2026-12-05 16:37:15] lean plan: tune 25, eval 135 runs (finished ones are skipped)
+[2026-12-05 16:37:15] running: experiment.py --stage tune --seeds 0 1 2 3 4 --tuneMethods gap entadapt --entSignals gap --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 18:39:15] finished in 122.0 min
+[2026-12-05 18:39:15] running: experiment.py --stage pick --tuneMethods gap entadapt --entSignals gap --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 18:39:17] finished in 0.0 min
+[2026-12-05 18:39:17] running: experiment.py --stage eval --seeds 0 1 2 3 4 5 6 7 8 9 --rules reversed noisy --methods fixed15 gap entadapt yoked_gap entyoked --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 19:26:02] lean plan: tune 25, eval 75 runs (finished ones are skipped)
+[2026-12-05 19:26:02] running: experiment.py --stage tune --seeds 0 1 2 3 4 --tuneMethods gap entadapt --entSignals gap --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 19:26:02] finished in 0.0 min
+[2026-12-05 19:26:02] running: experiment.py --stage pick --tuneMethods gap entadapt --entSignals gap --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 19:26:05] finished in 0.0 min
+[2026-12-05 19:26:05] running: experiment.py --stage eval --seeds 0 1 2 3 4 5 6 7 8 9 --rules reversed --methods fixed15 gap entadapt yoked_gap entyoked --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 21:29:42] lean plan: tune 25, eval 75 runs (finished ones are skipped)
+[2026-12-05 21:29:42] running: experiment.py --stage tune --seeds 0 1 2 3 4 --tuneMethods gap entadapt --entSignals gap --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 21:29:42] finished in 0.0 min
+[2026-12-05 21:29:42] running: experiment.py --stage pick --tuneMethods gap entadapt --entSignals gap --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 21:29:45] finished in 0.0 min
+[2026-12-05 21:29:45] running: experiment.py --stage eval --seeds 0 1 2 3 4 5 6 7 8 9 --rules reversed --methods fixed15 gap entadapt yoked_gap entyoked --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-05 23:09:03] finished in 99.3 min
+[2026-12-05 23:09:03] running: experiment.py --stage eval --seeds 0 1 2 3 4 --rules noisy --methods fixed15 gap entadapt yoked_gap entyoked --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-06 00:47:29] finished in 98.4 min
+[2026-12-06 00:47:29] running: report.py --root runs_v2 --baseRoot runs --rule reversed --ref gap
+[2026-12-06 00:47:32] finished in 0.1 min
+[2026-12-06 00:47:32] running: report.py --root runs_v2 --baseRoot runs --rule noisy --ref gap
+[2026-12-06 00:47:34] finished in 0.0 min
+[2026-12-06 00:47:34] running: report.py --root runs_v2 --baseRoot runs --rule tune_shifted
+[2026-12-06 00:47:36] finished in 0.0 min
+[2026-12-06 00:47:36] LEAN PLAN DONE
+[2026-12-06 02:21:48] confirmation run: 10 baselines, then 30 evaluation runs (finished ones are skipped)
+[2026-12-06 02:21:48] running: experiment.py --stage base --seeds 10 11 12 13 14 15 16 17 18 19 --entropyScale 0.0003 --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-06 03:32:21] finished in 70.5 min
+[2026-12-06 03:32:21] running: experiment.py --stage eval --seeds 10 11 12 13 14 15 16 17 18 19 --rules reversed --methods fixed15 entadapt entyoked --root runs_v2 --baseRoot runs --parallel 5 --device cuda --ensemble 0
+[2026-12-06 05:36:34] finished in 124.2 min
+[2026-12-06 05:36:34] running: report.py --root runs_v2 --baseRoot runs --rule reversed --ref fixed15
+[2026-12-06 05:36:40] finished in 0.1 min
+[2026-12-06 05:36:40] CONFIRMATION RUN DONE

@@ -1,0 +1,82 @@
+
+v1 reversed, seeds 0-9 (entropy 3e-4)
+  fixed5     n=10 recovered  6/10 | before 5.13 | mean after 1.74 +- 1.23 | final 2.56 | median steps to 50% 10000 | mean length 5.0 | minutes 16.5
+  fixed10    n=10 recovered  4/10 | before 5.13 | mean after 1.43 +- 1.09 | final 2.28 | median steps to 50% >12000 | mean length 10.0 | minutes 17.7
+  fixed15    n=10 recovered  4/10 | before 5.13 | mean after 1.56 +- 1.37 | final 2.43 | median steps to 50% >12000 | mean length 15.0 | minutes 18.9
+  adaptive   n=10 recovered  7/10 | before 5.13 | mean after 1.66 +- 1.35 | final 2.59 | median steps to 50% 11000 | mean length 13.7 | minutes 18.5
+  random     n=10 recovered  8/10 | before 5.13 | mean after 2.07 +- 1.34 | final 3.51 | median steps to 50% 10000 | mean length 10.0 | minutes 17.5
+  yoked      n=10 recovered  6/10 | before 5.13 | mean after 1.83 +- 1.63 | final 2.83 | median steps to 50% 12000 | mean length 13.7 | minutes 17.4
+v1 fixed5 - adaptive                         n=10 mean +0.08 | boot [-0.47, +0.68] | t [-0.63, +0.78] p_t=0.808 | perm p=0.748 | wins 6/10 sign p=0.75
+v1 fixed10 - adaptive                        n=10 mean -0.23 | boot [-0.93, +0.50] | t [-1.11, +0.65] p_t=0.566 | perm p=0.568 | wins 5/10 sign p=1.00
+v1 fixed15 - adaptive                        n=10 mean -0.10 | boot [-0.60, +0.47] | t [-0.74, +0.54] p_t=0.724 | perm p=0.615 | wins 4/10 sign p=0.75
+v1 random - adaptive                         n=10 mean +0.41 | boot [-0.03, +0.84] | t [-0.11, +0.94] p_t=0.109 | perm p=0.109 | wins 7/10 sign p=0.34
+v1 yoked - adaptive                          n=10 mean +0.17 | boot [-0.15, +0.52] | t [-0.24, +0.58] p_t=0.368 | perm p=0.363 | wins 6/10 sign p=0.75
+  v1 runs never recovered: 25/60
+
+tune_entropy methods: ['fixed15_ent0.0003', 'fixed15_ent0.001', 'fixed15_ent0.003']
+  fixed15_ent0.0003: recovered 3/5, mean after 2.56
+  fixed15_ent0.001: recovered 5/5, mean after 3.13
+  fixed15_ent0.003: recovered 5/5, mean after 3.31
+
+v2 reversed, seeds 0-9
+  fixed15    n=10 recovered  7/10 | before 5.13 | mean after 2.30 +- 1.57 | final 3.66 | median steps to 50% 9000 | mean length 15.0 | minutes 21.6
+  gap        n=10 recovered  5/10 | before 5.13 | mean after 1.86 +- 1.37 | final 2.89 | median steps to 50% >12000 | mean length 12.1 | minutes 20.6
+  yoked_gap  n=10 recovered  6/10 | before 5.13 | mean after 1.80 +- 1.23 | final 3.08 | median steps to 50% 11000 | mean length 12.1 | minutes 18.5
+  entadapt   n=10 recovered 10/10 | before 5.13 | mean after 3.18 +- 0.62 | final 4.89 | median steps to 50% 6000 | mean length 15.0 | minutes 20.9
+  entyoked   n=10 recovered 10/10 | before 5.13 | mean after 2.81 +- 0.90 | final 4.41 | median steps to 50% 7000 | mean length 15.0 | minutes 19.0
+
+v2 reversed, seeds 10-19 (confirmation)
+  fixed15    n=10 recovered  9/10 | before 4.41 | mean after 2.17 +- 0.92 | final 3.73 | median steps to 50% 7000 | mean length 15.0 | minutes 19.4
+  entadapt   n=10 recovered 10/10 | before 4.41 | mean after 2.95 +- 0.56 | final 4.64 | median steps to 50% 6000 | mean length 15.0 | minutes 19.4
+  entyoked   n=10 recovered 10/10 | before 4.41 | mean after 2.44 +- 0.46 | final 4.19 | median steps to 50% 8000 | mean length 15.0 | minutes 19.5
+
+v2 reversed, seeds 0-19
+  fixed15    n=20 recovered 16/20 | before 4.77 | mean after 2.24 +- 1.26 | final 3.70 | median steps to 50% 8000 | mean length 15.0 | minutes 20.5
+  entadapt   n=20 recovered 20/20 | before 4.77 | mean after 3.06 +- 0.59 | final 4.76 | median steps to 50% 6000 | mean length 15.0 | minutes 20.1
+  entyoked   n=20 recovered 20/20 | before 4.77 | mean after 2.62 +- 0.72 | final 4.30 | median steps to 50% 8000 | mean length 15.0 | minutes 19.3
+
+Paired, mean score after the change
+gap - fixed15 [0-9]                          n=10 mean -0.45 | boot [-0.88, -0.04] | t [-0.97, +0.07] p_t=0.085 | perm p=0.104 | wins 2/10 sign p=0.11
+gap - yoked_gap [0-9]                        n=10 mean +0.06 | boot [-0.36, +0.48] | t [-0.45, +0.57] p_t=0.798 | perm p=0.797 | wins 5/10 sign p=1.00
+gap - fixed15 [5-9]                          n= 5 mean -0.32 | boot [-1.05, +0.25] | t [-1.37, +0.74] p_t=0.450 | perm p=0.562 | wins 2/5 sign p=1.00
+gap - yoked_gap [5-9]                        n= 5 mean -0.10 | boot [-0.47, +0.29] | t [-0.68, +0.49] p_t=0.662 | perm p=0.625 | wins 1/5 sign p=0.38
+entadapt - entyoked [0-9]                    n=10 mean +0.37 | boot [-0.01, +0.75] | t [-0.09, +0.82] p_t=0.104 | perm p=0.109 | wins 7/10 sign p=0.34
+entadapt - fixed15 [0-9]                     n=10 mean +0.87 | boot [+0.19, +1.58] | t [+0.03, +1.71] p_t=0.044 | perm p=0.047 | wins 8/10 sign p=0.11
+entyoked - fixed15 [0-9]                     n=10 mean +0.51 | boot [-0.07, +1.09] | t [-0.20, +1.21] p_t=0.138 | perm p=0.141 | wins 6/10 sign p=0.75
+entadapt - entyoked [5-9]                    n= 5 mean +0.37 | boot [-0.10, +0.88] | t [-0.41, +1.14] p_t=0.256 | perm p=0.312 | wins 4/5 sign p=0.38
+entadapt - fixed15 [5-9]                     n= 5 mean +0.99 | boot [-0.10, +2.05] | t [-0.69, +2.67] p_t=0.177 | perm p=0.250 | wins 4/5 sign p=0.38
+entyoked - fixed15 [5-9]                     n= 5 mean +0.62 | boot [-0.01, +1.22] | t [-0.35, +1.60] p_t=0.150 | perm p=0.188 | wins 4/5 sign p=0.38
+entadapt - entyoked [10-19]                  n=10 mean +0.51 | boot [+0.16, +0.88] | t [+0.07, +0.95] p_t=0.028 | perm p=0.027 | wins 7/10 sign p=0.34
+entadapt - fixed15 [10-19]                   n=10 mean +0.78 | boot [+0.32, +1.25] | t [+0.22, +1.34] p_t=0.011 | perm p=0.014 | wins 8/10 sign p=0.11
+entyoked - fixed15 [10-19]                   n=10 mean +0.27 | boot [-0.12, +0.65] | t [-0.20, +0.74] p_t=0.231 | perm p=0.217 | wins 7/10 sign p=0.34
+entadapt - entyoked [0-19]                   n=20 mean +0.44 | boot [+0.18, +0.70] | t [+0.15, +0.73] p_t=0.005 | perm p=0.005 | wins 14/20 sign p=0.12
+entadapt - fixed15 [0-19]                    n=20 mean +0.83 | boot [+0.41, +1.24] | t [+0.37, +1.28] p_t=0.001 | perm p=0.001 | wins 16/20 sign p=0.01
+entyoked - fixed15 [0-19]                    n=20 mean +0.39 | boot [+0.04, +0.74] | t [+0.00, +0.77] p_t=0.049 | perm p=0.050 | wins 13/20 sign p=0.26
+
+Paired, final score (last 2,000 steps)
+final entadapt - entyoked [10-19]            n=10 mean +0.45 | boot [-0.18, +1.03] | t [-0.29, +1.19] p_t=0.199 | perm p=0.184 | wins 8/10 sign p=0.11
+final entadapt - fixed15 [10-19]             n=10 mean +0.91 | boot [-0.23, +2.09] | t [-0.49, +2.31] p_t=0.177 | perm p=0.184 | wins 7/10 sign p=0.34
+final entadapt - entyoked [0-19]             n=20 mean +0.47 | boot [+0.08, +0.85] | t [+0.05, +0.89] p_t=0.031 | perm p=0.032 | wins 13/20 sign p=0.26
+final entadapt - fixed15 [0-19]              n=20 mean +1.07 | boot [+0.18, +2.00] | t [+0.07, +2.07] p_t=0.038 | perm p=0.038 | wins 13/20 sign p=0.26
+recovery entadapt vs fixed15 (0-19): only entadapt 4, only fixed15 0, exact McNemar p=0.125
+recovery entyoked vs fixed15 (0-19): only entyoked 4, only fixed15 0, exact McNemar p=0.125
+
+v2 noisy 0.25, seeds 0-4
+  fixed15    n= 5 recovered  2/5 | before 5.32 | mean after 2.14 +- 0.39 | final 2.52 | median steps to 50% 12000 | mean length 15.0 | minutes 20.4
+  gap        n= 5 recovered  2/5 | before 5.32 | mean after 2.12 +- 0.39 | final 2.57 | median steps to 50% >12000 | mean length 14.9 | minutes 20.0
+  yoked_gap  n= 5 recovered  1/5 | before 5.32 | mean after 2.14 +- 0.43 | final 2.51 | median steps to 50% >12000 | mean length 14.9 | minutes 20.9
+  entadapt   n= 5 recovered  3/5 | before 5.32 | mean after 2.20 +- 0.40 | final 2.66 | median steps to 50% 12000 | mean length 15.0 | minutes 18.5
+  entyoked   n= 5 recovered  2/5 | before 5.32 | mean after 2.17 +- 0.31 | final 2.66 | median steps to 50% >12000 | mean length 15.0 | minutes 20.7
+noisy gap - fixed15                          n= 5 mean -0.03 | boot [-0.07, +0.00] | t [-0.08, +0.03] p_t=0.263 | perm p=0.500 | wins 0/5 sign p=0.06
+noisy yoked_gap - fixed15                    n= 5 mean -0.01 | boot [-0.06, +0.06] | t [-0.11, +0.10] p_t=0.864 | perm p=1.000 | wins 1/5 sign p=0.38
+noisy entadapt - fixed15                     n= 5 mean +0.06 | boot [+0.01, +0.12] | t [-0.03, +0.15] p_t=0.125 | perm p=0.250 | wins 3/5 sign p=1.00
+noisy entyoked - fixed15                     n= 5 mean +0.02 | boot [-0.08, +0.14] | t [-0.15, +0.20] p_t=0.736 | perm p=0.750 | wins 2/5 sign p=1.00
+
+Entropy multiplier and policy entropy by block after the change (mean over seeds 0-19)
+  entadapt multiplier per block: 3.74 3.30 1.94 1.42 1.26 1.20
+  entadapt mean multiplier over the run: 2.14 (range 1.30-3.11); entyoked holds this constant
+  policy entropy per block, entadapt: 0.166 0.290 0.232 0.232 0.267 0.298
+  policy entropy per block, entyoked: 0.094 0.165 0.194 0.219 0.304 0.382
+  policy entropy per block, fixed15:  0.074 0.082 0.083 0.085 0.080 0.095
+  mean policy entropy over the run: entadapt 0.248, entyoked 0.226, fixed15 0.083
+  gap method: gapRatio per block 1.30 1.36 1.32 1.21 1.17 1.15

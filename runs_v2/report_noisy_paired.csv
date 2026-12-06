@@ -1,0 +1,5 @@
+method,minus gap: mean score after,95% bootstrap CI,wins,seeds
+fixed15,+0.03,"[+0.00, +0.07]",2/5,5
+entadapt,+0.09,"[+0.01, +0.17]",3/5,5
+entyoked,+0.05,"[-0.08, +0.18]",2/5,5
+yoked_gap,+0.02,"[-0.02, +0.07]",1/5,5

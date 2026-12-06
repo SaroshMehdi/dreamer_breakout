@@ -7,17 +7,20 @@ runs_v2/*
 !runs_v2/report_*
 !runs_v2/picked.json
 !runs_v2/pipeline_log.txt
+!runs_v2/early_warning_*.csv
 *.pt
 *.npz
 *.gif
-# third-party papers (copyrighted); keep only our own documents
+# third-party documents (copyrighted); keep only our own
 docs/2301.04104v2.pdf
+docs/2601.19624v3.pdf
 docs/coplanner.pdf
 docs/s41586-025-08744-2.pdf
-# the v1 code goes into the first commit instead
-v1_backup/
+docs/IEEE sample.pdf
+# LaTeX build files
+paper/*.aux
+paper/*.log
+paper/*.out
 __pycache__/
 *.pyc
 .claude/settings.local.json
-# design tool scratch files
-.superdesign/tmp/

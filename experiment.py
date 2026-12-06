@@ -35,12 +35,12 @@ def loadPicked(root):
     return {}
 
 
-def tuneSettings(method):
-    # (folder suffix, settings) for every grid point of a signal method
+def tuneSettings(method, entSignals=None):
+    # (folder suffix, settings) for every grid point of a signal method; entSignals narrows the entadapt grid (lean plan: gap only)
     if method == "openloop":
         return [(f"{tau}", {"openTau": tau}) for tau in tauGrid]
     if method == "entadapt":
-        return [(f"{sig}_{b:g}", {"entSignal": sig, "entBoost": b}) for sig in entSignalGrid for b in entBoostGrid]
+        return [(f"{sig}_{b:g}", {"entSignal": sig, "entBoost": b}) for sig in (entSignals or entSignalGrid) for b in entBoostGrid]
     return [(f"{lo}_{hi}", {"lowRatio": lo, "highRatio": hi}) for lo, hi in ratioGrid]
 
 
@@ -136,6 +136,7 @@ def main():
     parser.add_argument("--rules", nargs="+", default=["reversed", "noisy"])
     parser.add_argument("--methods", nargs="+", default=methods)
     parser.add_argument("--tuneMethods", nargs="+", default=signalMethods + entropyMethods)
+    parser.add_argument("--entSignals", nargs="+", default=entSignalGrid, help="signals the entadapt tuning grid tries (lean plan: gap)")
     parser.add_argument("--baseSteps", type=int, default=25000)
     parser.add_argument("--postSteps", type=int, default=12000)
     parser.add_argument("--replayKeep", type=int, default=1000)
@@ -189,7 +190,7 @@ def main():
         jobs = []
         for s in args.seeds:
             for method in args.tuneMethods:
-                for suffix, settings in tuneSettings(method):
+                for suffix, settings in tuneSettings(method, args.entSignals):
                     logDir = os.path.join(seedDir(s), "tune_" + tuneRule, f"{method}_{suffix}")
                     args_ = entropyMethodArgs(method, settings) if method in entropyMethods else ["--horizonMode", method] + flags(settings)
                     jobs.append((logDir, lambda s=s, args_=args_: branch(s, tuneRule, args_)))
@@ -200,7 +201,7 @@ def main():
             print(method)
             best = pickBest(args.root, baseRoot, "tune_" + tuneRule, method + "_")
             suffix = best[len(method) + 1:]
-            picked[method] = dict(next(s for x, s in tuneSettings(method) if x == suffix))
+            picked[method] = dict(next(s for x, s in tuneSettings(method, args.entSignals) if x == suffix))
             print("PICKED", method, picked[method])
 
     if args.stage in ("pick", "pick_entropy"):

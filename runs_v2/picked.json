@@ -1,3 +1,11 @@
 {
-  "entropyScale": 0.003
+  "entropyScale": 0.003,
+  "gap": {
+    "lowRatio": 1.25,
+    "highRatio": 1.5
+  },
+  "entadapt": {
+    "entSignal": "gap",
+    "entBoost": 10.0
+  }
 }

@@ -1,0 +1,5 @@
+method,minus entadapt_gap_10: mean score after,95% bootstrap CI,wins,seeds
+entadapt_gap_3,-0.41,"[-0.85, +0.01]",1/5,5
+gap_1.1_1.25,-0.82,"[-1.59, -0.05]",2/5,5
+gap_1.25_1.5,+0.05,"[-0.40, +0.44]",3/5,5
+gap_1.5_2.0,-0.50,"[-1.23, +0.13]",2/5,5

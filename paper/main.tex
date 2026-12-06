@@ -1,0 +1,386 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\graphicspath{{figs/}}
+
+\begin{document}
+
+\title{When the Rules Change: Adaptive Imagination and Error-Driven Exploration in a DreamerV3-Style Agent}
+
+\author{Bilal~Ayub,
+        Sarosh~Mehdi,
+        and~Mustafa~Farhan
+\thanks{Group 27, CS/CE 351/363 Artificial Intelligence, Fall 2026. Student IDs: ba09716, sy10314, mq09644.}%
+}
+
+\markboth{CS/CE 351/363 Artificial Intelligence, Course Project Report, Fall 2026}%
+{Ayub \MakeLowercase{\textit{et al.}}: When the Rules Change}
+
+\maketitle
+
+\begin{abstract}
+World-model agents such as DreamerV3 learn a model of their environment and train their policy on experience imagined inside that model. When the rules of the environment change, the model is wrong for a while. We asked whether such an agent recovers faster if it imagines fewer steps ahead while its predictions are unreliable. We built a small DreamerV3-style agent for MinAtar Breakout, trained it under the normal rules, swapped the left and right controls, and measured its recovery over the next 12{,}000 steps. Choosing the imagination length from the gap between imagined and real reward did not help: it scored no better than a fixed 15-step horizon ($-0.45$ points per game, $p=0.09$, 10 seeds) or than the same lengths used at random times. In the failed runs, the policy had become almost deterministic and rarely tried the other button. We therefore used the same error signal to raise the policy's entropy bonus instead. With this error-driven exploration the agent recovered on all 20 seeds and scored $0.83$ points per game more than the fixed-horizon agent ($p=0.001$). On ten new seeds, with the test fixed in advance, it also beat a control given the same average entropy bonus as a constant ($+0.51$; 95\% bootstrap interval $[+0.16, +0.88]$). Under random action noise we detected no difference between methods.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Model-based reinforcement learning, world models, DreamerV3, non-stationarity, exploration, entropy regularization.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{A}{n} agent that plays a game well can fall apart when the game changes. Model-based agents have an extra reason to struggle: they plan with an internal model of the game, and right after a change that model still describes the old rules. DreamerV3~\cite{hafner2025} trains its policy almost entirely on ``imagined'' trajectories, rolled out for 15 steps inside its learned world model. If the model is wrong, each imagined step adds to the error of the last, and the policy may learn the wrong lesson.
+
+That observation gave us the hypothesis for this project: \emph{when the model's prediction error is high, imagine fewer steps, and when the error comes down, imagine more.} Planning less far ahead is already known to help when a model is inaccurate~\cite{jiang2015, buckman2018, wang2020dmve}, and COPlanner~\cite{wang2024coplanner} argues that inaccurate imagined rollouts harm the policy. Those results, though, come from environments whose rules never change. We wanted to see whether the idea helps an agent recover after a sudden change to the rules.
+
+We built a small DreamerV3-style agent in PyTorch and trained it on MinAtar Breakout~\cite{young2019}. Once it had learned the normal game, we either swapped the left and right controls (``reversed'') or replaced some of its actions at random (``noisy''). We compared an adaptive imagination length with a fixed length and with a \emph{yoked} control. The yoked control uses the same mix of lengths as the adaptive agent but at random times, so it separates \emph{when} short imagination is used from \emph{how much} of it is used.
+
+Neither of our two versions of the study found a gain from adapting the length, but the logs pointed to a different cause. In the runs that failed, the policy had become almost deterministic, so after the controls swapped it kept pressing the button that was now wrong. This led us to a second method, \emph{error-driven exploration}. It uses the same error signal, but raises the policy's entropy bonus instead of shortening imagination. Similar ideas exist for model-free agents~\cite{wang2026aes, tokic2010, steinparz2022}; in our case the signal comes from the world model.
+
+Our contributions are:
+\begin{itemize}
+\item A controlled test, with a yoked control, of choosing the imagination length from model error to recover after a rule change. Adapting the length did not improve recovery.
+\item Evidence that, in this setting, recovery is limited mainly by a policy that has stopped exploring rather than by the imagination length.
+\item Evidence that raising exploration from a world-model error signal improves recovery, and that how the extra exploration is spread over time matters, not only its average amount. We confirmed the second result on ten new seeds, with the test fixed before the runs.
+\item A check of whether the error signals give early warning of which runs will stay stuck.
+\end{itemize}
+
+\section{Related Work}
+Our project builds on three papers in particular: DreamerV3, the agent we reproduce; COPlanner, which motivated using model error to limit imagination; and the novelty-detection work of Zollicoffer \emph{et al.}, which gave us our first error signal. We describe these first, then the work on exploration that our second method draws on.
+
+\subsection{DreamerV3}
+DreamerV3~\cite{hafner2025, hafner2023} learns a recurrent state-space model (RSSM) of the environment from replayed experience. The model's state has a deterministic part $h_t$, carried forward by a recurrent network, and a stochastic part $z_t$ made of several categorical variables. The model learns to reconstruct observations and to predict rewards and episode ends from this state. The actor and critic never train on real data directly. Instead, the model starts from states taken from replay and rolls forward for 15 imagined steps, choosing actions with the actor. The critic learns to predict the return of these imagined trajectories, and the actor learns to choose actions that lead to higher returns than the critic expected, plus a small bonus for keeping its choices varied (the entropy bonus, $3\times10^{-4}$ by default). Several training techniques, such as scaling rewards and returns to a fixed range, let one set of hyperparameters work across more than 150 tasks~\cite{hafner2025}. The paper does not study what happens when the rules change in the middle of training.
+
+\subsection{COPlanner}
+COPlanner~\cite{wang2024coplanner} starts from the observation that a learned model is never perfect, and that rollouts through badly modeled regions feed the policy wrong values. It trains an ensemble of models and uses their disagreement as a measure of uncertainty. When generating imagined rollouts, it plans actions that avoid uncertain regions, so the policy learns from more reliable data (``roll out conservatively''). When collecting real data, it does the opposite and seeks out uncertain regions, so the model improves where it is weakest (``explore optimistically''). Applied to MBPO and DreamerV3, it improves sample efficiency on continuous-control benchmarks. Our adaptive length follows the conservative half of this idea in a simpler form: rather than steering rollouts away from uncertainty, we cut them short when error is high. Our results end up closer to the optimistic half, since what helped in our setting was more exploration in the real game.
+
+\subsection{Novelty Detection with World Models}
+Zollicoffer \emph{et al.}~\cite{zollicoffer2025} detect when a world-model agent meets something new. At each step, they compare the model's prediction of the latent state before seeing the observation (the prior) with its estimate after seeing it (the posterior), using the KL divergence between the two. A step counts as novel when this KL is larger than a bound computed from the same model with its memory reset. Because the bound comes from the model itself, the method needs no extra training and no hand-set threshold. This latent KL was the first error signal we tried. Related work by Wan \emph{et al.}~\cite{wan2022loca} shows that DreamerV2 adapts poorly to local changes in its environment, the kind of failure we study here.
+
+\subsection{Model Error and Planning Horizon}
+Jiang \emph{et al.}~\cite{jiang2015} show that when the model is learned, planning with a smaller discount factor than the true one, which shortens the effective planning horizon, can produce a better policy because less model error builds up. STEVE~\cite{buckman2018} combines value estimates from several rollout lengths and weights them by how much an ensemble of models disagrees. DMVE~\cite{wang2020dmve} chooses the rollout length from the reconstruction error of a Dreamer-style model, which makes it the closest method to our adaptive length. All of these assume the rules stay fixed.
+
+\subsection{Exploration After a Change}
+Adaptive Entropy Scheduling (AES)~\cite{wang2026aes} adjusts the entropy coefficient of model-free agents (SAC, PPO and others) during training, based on a drift signal that by default is a high quantile of temporal-difference errors. It reports faster recovery after abrupt changes in continuous-control tasks. Older work took similar routes. VDBE~\cite{tokic2010} adjusts $\epsilon$-greedy exploration from the size of value updates, and Reactive Exploration~\cite{steinparz2022} turns the prediction error of a learned dynamics model into an extra reward after a shift. Plan2Explore~\cite{sekar2020} rewards an agent for visiting states where its world models disagree. Our error-driven exploration follows the idea behind AES, with three differences. The signal comes from the world model, the agent is model-based, and we compare against a control that receives the same average entropy bonus. AES compares against the usual fixed or automatically tuned entropy setting, so it cannot tell whether the timing of the extra exploration matters or only its amount.
+
+\section{Problem Formulation}
+\label{sec:problem}
+
+\subsection{Environment}
+MinAtar Breakout~\cite{young2019} is a $10\times10$ version of Atari Breakout. At every step the agent's \textbf{input} is a $10\times10\times4$ binary grid with one channel each for the paddle, the ball, the ball's trail and the bricks. It chooses one of three \textbf{actions}: stay, move left or move right. Each broken brick gives a \textbf{reward} of $+1$, and the game ends when the ball is missed. The agent's \textbf{output} is its policy $\pi(a_t\mid s_t)$, a probability for each action. We treat the game as a Markov decision process with transition function $P(s_{t+1}\mid s_t, a_t)$; a rule change replaces $P$ with a new function $P'$ partway through training, without telling the agent.
+
+\subsection{Rule Changes}
+The agent first trains for 25{,}000 environment steps under the \emph{normal} rules. Then the rules change, and training continues for another 12{,}000 steps. We use three kinds of change:
+\begin{itemize}
+\item \textbf{shifted} (tuning only): each button does the next button's job (stay moves left, left moves right, right stays);
+\item \textbf{reversed} (main evaluation): left and right are swapped;
+\item \textbf{noisy} (secondary evaluation): each action is replaced by a random one with probability 0.25.
+\end{itemize}
+All numerical settings were tuned on \emph{shifted}. However, the reward-gap signal and the higher entropy bonus were designed after we inspected the first version's runs on \emph{reversed}, which used the same trained checkpoints as seeds 0--9 below. Only seeds 10--19 played no part in any design decision.
+
+\subsection{Objective and Measures}
+All scores come from the games the agent plays while it trains, using its current policy. Let $\bar{R}_0$ be the mean score per game over the last 5{,}000 steps before the change, and $\bar{R}_k$ the mean score per game in the $k$-th 2{,}000-step block after it ($k=1,\dots,6$). We report four measures:
+\begin{itemize}
+\item \textbf{Mean score after the change}, $\frac{1}{6}\sum_{k}\bar{R}_k$. This is our main measure of recovery, since it rewards both getting back and getting back early.
+\item \textbf{Final score}, $\bar{R}_6$.
+\item \textbf{Recovered}: whether $\bar{R}_6 \geq 0.5\,\bar{R}_0$, reported as a count over seeds.
+\item \textbf{Steps to 50\%}: the end of the first block where $\bar{R}_k \geq 0.5\,\bar{R}_0$, reported as a median. Runs that never get there count as ``later than 12{,}000'' rather than being dropped.
+\end{itemize}
+For a given seed, every method starts from the same trained checkpoint, so we compare methods seed by seed, using paired differences.
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Agent}
+We wrote the agent ourselves in PyTorch (world model, actor, critic, replay buffer and error signals), using the official DreamerV3 code only as a reference. It follows DreamerV3~\cite{hafner2025} closely. The world model has an encoder, a recurrent state and a categorical latent, plus heads that predict the reward, whether the game continues, and the next observation. Its loss and its targets for reward and value follow the paper. The critic learns from $\lambda$-returns with discount 0.997 and $\lambda=0.95$, and is pulled toward a slowly updated copy of itself for stability. We shrank the networks to fit a $10\times10$ grid and a single consumer GPU (Table~\ref{tab:agent}). The actor loss is DreamerV3's~\cite{hafner2025}:
+\begin{equation}
+\mathcal{L}_\text{actor} = -\,\mathbb{E}\big[\operatorname{sg}(\hat{A}_t) \log \pi(a_t\mid s_t) + \eta\,\mathcal{H}[\pi(\cdot\mid s_t)]\big].
+\label{eq:actor}
+\end{equation}
+Here $\hat{A}_t$ is the advantage, the $\lambda$-return minus the critic's estimate divided by $\max(1, S)$, where $S$ is the spread of recent returns (the 95th minus the 5th percentile). The operator $\operatorname{sg}$ stops gradients, so the advantage is treated as a constant. $\mathcal{H}$ is the entropy of the policy and $\eta$ is the entropy bonus. The first term makes actions that turned out better than expected more likely. The second rewards the policy for keeping its choices spread out, and a larger $\eta$ pushes harder in that direction.
+
+\begin{table}[!t]
+\caption{Agent Settings and Differences from DreamerV3}
+\label{tab:agent}
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Setting & DreamerV3~\cite{hafner2025} & Ours \\
+\midrule
+Encoder / decoder & CNN & MLP on the flat grid \\
+Recurrent state & block GRU & GRU, 128 units \\
+Latent & 32 $\times$ ($d$/16) classes & 16 $\times$ 16 classes \\
+Batch & 16 $\times$ 64 steps & 8 $\times$ 16 steps \\
+Learning rate & $4\times10^{-5}$ & $10^{-3}$ \\
+Replay ratio & 32 (Atari) & 64 (1 update per 2 steps) \\
+Imagination length & 15 & 15, or chosen (Sec.~\ref{sec:adaptive}) \\
+Entropy bonus $\eta$ & $3\times10^{-4}$ & $3\times10^{-4}$ before, $3\times10^{-3}$ after \\
+Replay at a change & -- & newest 1{,}000 steps kept \\
+\bottomrule
+\multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\footnotesize $d$: hidden size, which depends on the DreamerV3 model size.}
+\end{tabular}
+\end{table}
+
+When the rules change, we keep only the newest 1{,}000 steps of replay. In early tests, an agent that kept its full replay of old-rule data did not recover within 12{,}000 steps.
+
+\subsection{Error Signals}
+\label{sec:signals}
+We divide each signal by its level under the normal rules, so a ratio of 1 means ``as accurate as usual''. These normal levels are measured at the moment of the change, before replay is trimmed. The KL and real-reward levels come from a separate 5{,}000-step game played under the old rules without training, and the imagined-reward level comes from 100 probes on the most recent normal-rules replay. (In the first version of our code, the KL level was taken from the last 5{,}000 training steps instead.)
+
+\textbf{Latent KL.} The KL divergence between the model's guess of $z_t$ before and after it sees the observation $x_t$,
+\begin{equation}
+s_t = \mathrm{KL}\big[q(z_t\mid h_t, x_t)\,\|\,p(z_t\mid h_t)\big],
+\label{eq:kl}
+\end{equation}
+smoothed with an exponential moving average. It is the quantity used for novelty detection in~\cite{zollicoffer2025}.
+
+\textbf{Reward gap.} Every fourth training update, we start imagined rollouts from recent replay and record how much reward per step the model imagines, $r^\text{imag}$. During play we also track the real reward per step, $r^\text{real}$. After smoothing both,
+\begin{equation}
+g_t = \frac{r^\text{imag}_t / r^\text{real}_t}{r^\text{imag}_\text{N} / r^\text{real}_\text{N}},
+\label{eq:gap}
+\end{equation}
+where the subscript N marks the normal-rules level. We designed this signal after looking at the failed runs of our first version. In those runs, imagination promised about 1.2 to 2 times the reward the agent actually earned, while in runs that recovered the two roughly matched. The gap therefore tends to be higher when imagination is wrong about what earns points.
+
+\subsection{Adaptive Imagination Length}
+\label{sec:adaptive}
+The \textbf{gap} method sets the imagination length $H_t$ for each update from the reward gap:
+\begin{equation}
+H_t = \begin{cases} 5, & g_t > 1.5,\\ 10, & 1.25 < g_t \leq 1.5,\\ 15, & \text{otherwise.}\end{cases}
+\label{eq:horizon}
+\end{equation}
+We chose the thresholds on \emph{shifted}, out of three candidate pairs. The \textbf{adaptive} method of our first version used the same rule, driven by the latent KL ratio.
+
+\subsection{Error-Driven Exploration}
+The \textbf{entadapt} method leaves the length at $H=15$ and uses the same signal to scale the entropy bonus:
+\begin{equation}
+\eta_t = \eta \cdot \mathrm{clip}\big(1 + \beta\,(g_t - 1),\; 1,\; 10\big),
+\label{eq:entadapt}
+\end{equation}
+and $\eta_t$ takes the place of $\eta$ in~\eqref{eq:actor}. The base bonus is $\eta = 3\times10^{-3}$ and the boost is $\beta=10$, picked on \emph{shifted} from $\beta\in\{3, 10\}$. The linear form and the cap of 10 are our own choices; only $\beta$ was tuned. When imagination over-promises, the policy is pushed to try other actions, and as the gap returns toward normal, the bonus decays toward $\eta$.
+
+\subsection{Controls}
+\begin{itemize}
+\item \textbf{fixed15} always imagines 15 steps and uses the constant bonus $\eta$. It is our main baseline.
+\item \textbf{yoked\_gap} uses the same proportions of 5-, 10- and 15-step updates as the gap run on the same seed, but draws each update's length at random. It gets the same amount of short imagination with no link to the error.
+\item \textbf{entyoked} uses, for each seed, a constant bonus equal to the average $\eta_t$ of the entadapt run on that seed. It gets the same average entropy bonus, spread evenly over time.
+\end{itemize}
+If entadapt beats entyoked, the gain comes from how the bonus is distributed over time rather than from its average. This comparison does not tell us whether the error signal is needed to get that timing right: a fixed schedule that simply starts high and decays might do as well, and we did not test one.
+
+\section{Experimental Setup}
+
+\subsection{Stages}
+We ran the study in three stages, using two versions of our code (v1 and v2).
+\begin{enumerate}
+\item \textbf{v1} (10 seeds on \emph{reversed}): fixed lengths of 5, 10 and 15, adaptive (latent KL), a random length, and a yoked control, all with DreamerV3's entropy bonus of $3\times10^{-4}$.
+\item \textbf{v2} (seeds 0--9): after studying what went wrong in v1, we tuned the entropy bonus and the new methods on \emph{shifted} using seeds 0--4. We then evaluated fixed15, gap, yoked\_gap, entadapt and entyoked on \emph{reversed} (seeds 0--9, the same checkpoints as v1) and on \emph{noisy} (seeds 0--4).
+\item \textbf{Confirmation} (seeds 10--19): we trained new baselines the same way, then ran fixed15, entadapt and entyoked on \emph{reversed}, with settings copied from stage 2 and no retuning.
+\end{enumerate}
+Before stage 3, we fixed its main test: on seeds 10--19, the per-seed difference entadapt $-$ entyoked in mean score after the change. It would count as support only if its 95\% percentile bootstrap interval~\cite{efron1993} lay entirely above zero. Secondary tests were entadapt $-$ fixed15 on the same seeds and both comparisons pooled over seeds 0--19. We also committed to adding no more seeds, whatever the outcome. This plan was an internal note in our project repository, written before the runs started, not an entry in an external registry.
+
+\subsection{Statistics}
+Every comparison starts from the per-seed difference between two methods. Besides the mean difference, we report a 95\% $t$-interval and the two-sided $p$-value of a paired $t$-test. As a check that does not assume normality, we also ran an exact sign-flip permutation test, which tries all $2^n$ ways of flipping the signs of the $n$ differences. For the 10- and 20-seed comparisons the two tests give nearly the same $p$-values. With 5 seeds they do not: the permutation test cannot give a two-sided $p$ below $0.0625$, so we report both there. We added the $t$-intervals after the confirmation run because, with this few seeds, a percentile bootstrap interval tends to be too narrow; see~\cite{agarwal2021} on reporting uncertainty from few runs. Only the primary test was fixed in advance. All other tests are exploratory, and we do not correct them for multiple comparisons. Every run is logged, and the scripts in our repository regenerate every number below from those logs.
+
+\subsection{Compute}
+All runs used a single AMD Radeon RX 9060 XT. One 12{,}000-step run after the change took about 20 minutes (17--24) with five runs in parallel, with similar averages across methods. The v2 and confirmation stages together come to 145 runs after the change, plus 10 new baselines.
+
+\section{Results}
+
+\subsection{Before and Right After the Change}
+After 25{,}000 steps of normal training, the agents scored 3.0 to 6.1 points per game depending on the seed (5.13 on average for seeds 0--9 and 4.41 for seeds 10--19), with games lasting about 60 steps. Swapping the controls hit every method equally hard: in the first 2{,}000 steps after the change, mean scores fell to 0.62--0.71.
+
+\subsection{v1: Adaptive Length Did Not Help, and the Policy Was Stuck}
+\label{sec:v1}
+In v1, no method differed significantly from the KL-adaptive length on \emph{reversed}. The paired differences against adaptive ranged from $-0.23$ (fixed10) to $+0.41$ (random), all with $p > 0.1$. Twenty-five of the 60 runs finished below half of their earlier score.
+
+The logs suggest why. The policy's entropy was 0.05--0.09 nats, out of a possible $\ln 3 \approx 1.10$, so the agent picked the same action about 99\% of the time. Once the controls swapped, it kept pressing the button that now moved the paddle away from the ball, and games in the failing runs lasted about 11 steps. We believe the critic quickly learned how little this behavior was worth, leaving the advantage in~\eqref{eq:actor} close to zero, so the actor had little pushing it to change, and that recovery then depended on the rare occasions when the agent tried the other button. Two more observations shaped v2. The latent KL was \emph{lower} in runs that stayed stuck than in runs that recovered, and in the stuck runs imagination over-promised reward (Section~\ref{sec:signals}).
+
+\subsection{Tuning on \emph{shifted}}
+Of the three entropy bonuses we tried, $3\times10^{-3}$ gave the best mean score after the change. Compared with DreamerV3's $3\times10^{-4}$, it scored higher on all 5 tuning seeds ($+0.75$; $p=0.049$ by $t$-test and $0.0625$ by exact permutation, the smallest possible with 5 seeds). At the higher value every run recovered, against 3 of 5 at the old value. We therefore used $3\times10^{-3}$ for every method after the change in v2. On the same rule, gap thresholds of 1.25/1.5 and a boost of $\beta=10$ gave the best mean score after the change among the candidates we tried.
+
+\subsection{v2: Adaptive Length vs.\ Fixed Length}
+Table~\ref{tab:main} and Fig.~\ref{fig:curves}(a) show the results on \emph{reversed}. The gap method did choose shorter lengths, as intended (12.1 steps on average), but it scored \emph{no better} than fixed15. The mean difference was $-0.45$ with a $t$-interval of $[-0.97, +0.07]$ ($p=0.09$), and gap was ahead on only 2 of the 10 seeds. The percentile bootstrap interval, $[-0.88, -0.04]$, excludes zero, but given how narrow that interval tends to be with 10 seeds, we read this as a trend rather than a reliable loss. Gap and yoked\_gap were almost identical ($+0.06$, $p=0.80$): imagining less at moments of high error was no different from imagining less at random times. In this setting, then, the hypothesis is not supported.
+
+\begin{table}[!t]
+\caption{Recovery on the Reversed Rule (Mean $\pm$ Std over Seeds)}
+\label{tab:main}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Seeds & Method & Recov. & Mean after & Final & Steps to 50\% \\
+\midrule
+\multirow{5}{*}{0--9} & fixed15 & 7/10 & $2.30 \pm 1.57$ & 3.66 & 9{,}000 \\
+ & gap & 5/10 & $1.86 \pm 1.37$ & 2.89 & $>$12{,}000 \\
+ & yoked\_gap & 6/10 & $1.80 \pm 1.23$ & 3.08 & 11{,}000 \\
+ & entadapt & 10/10 & $3.18 \pm 0.62$ & 4.89 & 6{,}000 \\
+ & entyoked & 10/10 & $2.81 \pm 0.90$ & 4.41 & 7{,}000 \\
+\midrule
+\multirow{3}{*}{10--19} & fixed15 & 9/10 & $2.17 \pm 0.92$ & 3.73 & 7{,}000 \\
+ & entadapt & 10/10 & $2.95 \pm 0.56$ & 4.64 & 6{,}000 \\
+ & entyoked & 10/10 & $2.44 \pm 0.46$ & 4.19 & 8{,}000 \\
+\bottomrule
+\multicolumn{6}{@{}p{0.95\columnwidth}@{}}{\footnotesize Recov.: seeds whose last block reached half the earlier score. Mean after: mean score per game over the 12{,}000 steps after the change. Final: mean of the last 2{,}000-step block. Steps to 50\%: median over seeds. Score before the change: 5.13 (seeds 0--9) and 4.41 (seeds 10--19).}
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{curves.pdf}
+\caption{Mean score per game in each 2{,}000-step block after the controls are reversed. Shading shows $\pm 1$ standard error over seeds; the horizontal line is the score before the change. (a) Choosing a shorter imagination length from the reward gap (gap) did not score higher than a fixed length of 15, and matched its yoked control. (b) Raising the entropy bonus from the same signal (entadapt) scored higher after the change than both the fixed baseline and the constant bonus with the same average (entyoked).}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{v2: Error-Driven Exploration}
+Error-driven exploration did help (Fig.~\ref{fig:curves}(b)). On seeds 0--9, entadapt recovered on all 10 seeds and beat fixed15 by $+0.87$ ($p=0.044$, ahead on 8 of 10 seeds). It also beat entyoked, by $+0.37$, but that interval included zero ($[-0.09, +0.82]$, $p=0.10$). Because these seeds share checkpoints with the v1 runs we used to design the method, we treat them as exploratory. On seeds 5--9 alone, which were also never used for tuning, the differences pointed the same way but five seeds were too few to tell (entadapt $-$ fixed15 $+0.99$, $p=0.18$; entadapt $-$ entyoked $+0.37$, $p=0.26$; gap $-$ fixed15 $-0.32$, $p=0.45$). At the end of stage 2 we could therefore say that more exploration probably helps, but not whether its timing matters. The confirmation run was built to answer that question.
+
+\subsection{Confirmation on New Seeds}
+Table~\ref{tab:paired} and Fig.~\ref{fig:paired} show the paired comparisons. On the ten new seeds, entadapt beat entyoked by $+0.51$ points per game, about 12\% of the score before the change. The bootstrap interval we had fixed in advance was $[+0.16, +0.88]$, so the primary test passed. The $t$-interval $[+0.07, +0.95]$ ($p=0.028$) and the permutation test ($p=0.027$) also pass, but only just. Entadapt was ahead on 7 of the 10 seeds. That count alone is not significant (sign test, $p=0.34$), and Fig.~\ref{fig:paired} shows that a few seeds with large gains supply much of the mean. Pooled over all 20 seeds, including the exploratory seeds 0--9, the difference is $+0.44$ ($p=0.005$, ahead on 14 of 20).
+
+Entadapt again beat fixed15 on the new seeds ($+0.78$, $p=0.011$). Over all 20 seeds the gain was $+0.83$, about 17\% of the score before the change ($p=0.001$, ahead on 16 of 20). It recovered on all 20 seeds, compared with 16 of 20 for fixed15. Only four seeds separate the two, which is too few for the recovery count to be significant by itself (exact McNemar $p=0.125$).
+
+The final score points the same way: $+0.47$ for entadapt $-$ entyoked over 20 seeds ($p=0.031$). On the ten new seeds alone this difference is not significant ($+0.45$, $p=0.20$).
+
+\begin{table}[!t]
+\caption{Paired Differences in Mean Score After the Change on the Reversed Rule}
+\label{tab:paired}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Comparison & Seeds & Mean & 95\% $t$-interval & $p$ & Wins \\
+\midrule
+gap $-$ fixed15 & 0--9 & $-0.45$ & $[-0.97, +0.07]$ & 0.085 & 2/10 \\
+gap $-$ yoked\_gap & 0--9 & $+0.06$ & $[-0.45, +0.57]$ & 0.80 & 5/10 \\
+\midrule
+\multirow{3}{*}{entadapt $-$ entyoked} & 0--9 & $+0.37$ & $[-0.09, +0.82]$ & 0.10 & 7/10 \\
+ & \textbf{10--19} & $\mathbf{+0.51}$ & $\mathbf{[+0.07, +0.95]}$ & \textbf{0.028} & 7/10 \\
+ & 0--19 & $+0.44$ & $[+0.15, +0.73]$ & 0.005 & 14/20 \\
+\midrule
+\multirow{3}{*}{entadapt $-$ fixed15} & 0--9 & $+0.87$ & $[+0.03, +1.71]$ & 0.044 & 8/10 \\
+ & 10--19 & $+0.78$ & $[+0.22, +1.34]$ & 0.011 & 8/10 \\
+ & 0--19 & $+0.83$ & $[+0.37, +1.28]$ & 0.001 & 16/20 \\
+\midrule
+\multirow{3}{*}{entyoked $-$ fixed15} & 0--9 & $+0.51$ & $[-0.20, +1.21]$ & 0.14 & 6/10 \\
+ & 10--19 & $+0.27$ & $[-0.20, +0.74]$ & 0.23 & 7/10 \\
+ & 0--19 & $+0.39$ & $[+0.00, +0.77]$ & 0.049 & 13/20 \\
+\bottomrule
+\multicolumn{6}{@{}p{0.95\columnwidth}@{}}{\footnotesize Bold: the primary test, fixed before the confirmation run (its pre-specified bootstrap interval is $[+0.16, +0.88]$). All other rows are exploratory and uncorrected for multiple comparisons. Seeds 0--9 were used in designing the methods. $p$: two-sided paired $t$-test; the exact permutation test gives nearly the same values.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{paired.pdf}
+\caption{Per-seed differences in mean score after the change on the reversed rule. Open circles: seeds 0--9; filled: the confirmation seeds 10--19. Diamonds show the mean over all 20 seeds with a 95\% $t$-interval.}
+\label{fig:paired}
+\end{figure}
+
+\subsection{Amount and Timing of Exploration}
+On its own, the constant bonus (entyoked) improved on fixed15 by $+0.39$ over 20 seeds, which only just reaches significance ($p=0.049$) and would not survive a correction for multiple comparisons. Going by the point estimates, about half of entadapt's $+0.83$ gain over fixed15 comes from the larger average bonus ($+0.39$) and half from how it is spread over time ($+0.44$). The first half is the less certain of the two.
+
+Fig.~\ref{fig:entropy} shows how the two schedules differ. In the first 2{,}000 steps, entadapt's bonus is about 3.7 times the base value, and it falls to about 1.2 times by the end as the reward gap returns toward normal. Entyoked gets a constant 2.1 times the base value on average. Averaged over the whole window, the two policies end up with similar entropy (0.25 and 0.23 nats). What differs is the pattern over time. Entadapt's policy is more spread out than entyoked's for the first 8{,}000 steps (for example 0.29 against 0.17 nats in steps 2{,}000--4{,}000, while most agents are still failing), and less spread out in the last 4{,}000 steps. Entyoked's entropy keeps rising and is highest at the end, when the agents have largely recovered. Fixed15 stays near 0.08 nats throughout.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{entropy.pdf}
+\caption{How the extra exploration is spread over time (mean over seeds 0--19). (a) Entropy bonus as a multiple of the base value $3\times10^{-3}$. Entadapt's bonus is high early and decays as the reward gap returns toward normal; entyoked holds the same average constant. (b) Resulting policy entropy (maximum $\ln 3 \approx 1.10$ nats). The averages are similar, but entadapt's policy is more spread out than entyoked's for the first 8{,}000 steps and less spread out at the end.}
+\label{fig:entropy}
+\end{figure*}
+
+\subsection{Random Action Noise}
+Under \emph{noisy} (5 seeds), every method scored between 2.12 and 2.20 after the change, down from 5.32 before it. We detected no difference between any method and fixed15 (all $p > 0.1$ by $t$-test, and $p \geq 0.25$ by permutation). With 5 seeds, small differences cannot be ruled out. Random action swaps cannot be learned away, so there may simply be little room for any method to help.
+
+\subsection{Early Warning}
+Our proposal also asked whether prediction error can warn early that a run is going to stay stuck. Across all 80 \emph{reversed} runs (13 of them stuck, all from methods without the exploration boost), we averaged each signal over an early window and asked how well it separates runs that end stuck from runs that recover. We measure this with the area under the ROC curve (AUC), where 0.5 means the signal carries no information. Intervals resample seeds. The plan, written before the confirmation run, was to compare each signal with the game score over the same window.
+\begin{itemize}
+\item In steps 2{,}000--4{,}000 after the change, the reward gap reached an AUC of 0.90 $[0.80, 0.97]$, close to that of the game score (0.87 $[0.76, 0.95]$). By the planned comparison, then, it did not clearly add to the score. In an analysis we added afterwards, within the half of runs with the lowest early score (which held every stuck run), the gap still told stuck and recovering runs apart (0.75 $[0.56, 0.91]$). In the first 2{,}000 steps, the same analysis found no detectable added value (0.54 $[0.32, 0.78]$).
+\item The latent KL worked backwards. It was \emph{lower} in runs that stayed stuck (AUC 0.18 in steps 2{,}000--4{,}000). A likely explanation is that a stuck agent loses the ball within a few steps, and that short, repetitive experience is easy for the model to predict. If so, the KL reflects how new the experience is more than whether the agent is failing, which would explain why the KL-driven length rule in v1 returned to long horizons while the agent was still failing.
+\end{itemize}
+Two caveats apply. The stuck runs all come from three of the five methods, so part of this separation may reflect differences between methods rather than a warning that works within one method. And the gap signal was designed from v1 runs on the same checkpoints as seeds 0--9.
+
+\section{Discussion}
+
+\textbf{Why shorter imagination did not help.} The adaptive-length idea assumes that a wrong model is what slows recovery. In our setting, the main obstacle appeared to be the policy. Before the change the actor had become almost deterministic, and afterwards it kept choosing the old action. A world model can only learn the new rules from actions the agent actually takes, so a policy that rarely tries the other button also gives the model little of the data it needs. Shortening the rollouts does not change which actions the actor tries, so it does not address this directly. Shorter rollouts also give the critic and actor a narrower view of where each action leads, which may explain why the estimate came out negative, though not significantly so. A related effect is the primacy bias~\cite{nikishin2022}, where networks trained for a long time on early data lose some of their ability to adapt.
+
+\textbf{Why error-driven exploration helped.} A higher entropy bonus makes the policy try the other button more often, which is what a stuck agent needs. A constant higher bonus already seems to help somewhat. Raising the bonus when the reward gap is high helped more, plausibly because more of the extra exploration happens early, while the agent is failing. Our data fit a second reading equally well: entyoked's exploration is highest at the end, after recovery, and that late exploration may cost score. These two explanations are not exclusive, and our experiments cannot separate them. Nor can they show that the error signal itself is needed; a fixed schedule that starts high and decays after a known change might work as well.
+
+\textbf{Relation to AES.} AES~\cite{wang2026aes} found that scheduling entropy from an error signal speeds up recovery for model-free agents in continuous control. Our results fit with that finding, here for a model-based agent, with a world-model signal and a discrete swap of controls, and our matched-average control adds evidence that the timing of the boost matters. In AES's own comparison, a simple linear schedule from its drift signal, much like our~\eqref{eq:entadapt}, did worse than AES's square-root schedule and even slightly worse than a fixed coefficient (normalized area under the curve 0.76, against 0.84 and 0.78). Our schedule is therefore probably not the best one available.
+
+\section{Limitations}
+\begin{itemize}
+\item \textbf{One game and one kind of change.} Every positive result comes from MinAtar Breakout with reversed controls, and under random action noise we detected no effect. We cannot say whether the results carry over to other games or other kinds of change.
+\item \textbf{Few seeds, and only ten confirmatory ones.} The primary result holds on 10 new seeds with little margin ($t$-test $p=0.028$). Entadapt was ahead on only 7 of those 10, and a few seeds supply much of the mean. Seeds 0--9 shared checkpoints with the v1 runs we used to design the gap signal and the higher entropy bonus, so results pooled over 20 seeds are partly exploratory.
+\item \textbf{Timing versus the error signal.} We showed that spreading the same average bonus differently over time matters. We did not test a fixed schedule that decays without using the error, so we cannot credit the error signal itself for the timing gain.
+\item \textbf{One setting of the method.} We tested entadapt with one boost ($\beta = 10$), one signal (the reward gap), a linear schedule and a cap of 10. Only $\beta$ was tuned, on \emph{shifted}. Seeds 0--4 were used for both tuning and evaluation, which may favor the tuned methods on those seeds.
+\item \textbf{Different baseline scores.} The new baselines for seeds 10--19 scored lower before the change (4.41 against 5.13). The code and settings were the same, so this is most likely ordinary variation between seeds, but the two groups of seeds are not identical.
+\item \textbf{A small agent.} Our agent is much smaller than DreamerV3 and trains for far fewer steps. Larger models may behave differently.
+\item \textbf{Short fixed horizons not retested.} v2 did not rerun the fixed 5- and 10-step baselines at the higher entropy bonus. In v1 they did not differ from the adaptive length.
+\end{itemize}
+
+\section{Conclusion}
+We set out to test whether a DreamerV3-style agent recovers faster from a rule change when it imagines fewer steps while its predictions are unreliable. In MinAtar Breakout with reversed controls, it did not. Choosing the imagination length from the reward gap scored no better than a fixed 15-step horizon, and no differently from using the same lengths at random times. The failures coincided with a policy that had almost stopped exploring. When we used the same error signal to raise the entropy bonus, the agent recovered on all 20 seeds, and on ten new seeds it beat a constant bonus with the same average, a test we had fixed before running. Natural next steps are to test a fixed decaying schedule to see whether the error signal is needed, to try AES's square-root schedule in place of our linear one, to compare against a fixed short horizon at the same entropy bonus, and to repeat the study on other games and kinds of change.
+
+\section*{Acknowledgment}
+We thank the CS/CE 351/363 course staff for feedback on the project proposal and interim demo.
+
+\appendix
+\section*{Reproducing the Results}
+Each stage has one script: \texttt{run\_lean.py} for v2 tuning and evaluation, \texttt{run\_confirm.py} for the confirmation run, \texttt{report.py} for per-rule tables, \texttt{early\_warning.py} for the early-warning analysis, and \texttt{paper/analysis.py} for every number and figure in this paper, including the pre-registered tests. The picked settings are stored in \texttt{runs\_v2/picked.json}.
+
+\begin{thebibliography}{99}
+
+\bibitem{hafner2025}
+D.~Hafner, J.~Pasukonis, J.~Ba, and T.~Lillicrap, ``Mastering diverse control tasks through world models,'' \emph{Nature}, vol.~640, pp.~647--653, 2025, doi: 10.1038/s41586-025-08744-2.
+
+\bibitem{jiang2015}
+N.~Jiang, A.~Kulesza, S.~Singh, and R.~Lewis, ``The dependence of effective planning horizon on model accuracy,'' in \emph{Proc. Int. Conf. Auton. Agents Multiagent Syst. (AAMAS)}, 2015, pp.~1181--1189.
+
+\bibitem{buckman2018}
+J.~Buckman, D.~Hafner, G.~Tucker, E.~Brevdo, and H.~Lee, ``Sample-efficient reinforcement learning with stochastic ensemble value expansion,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~31, 2018.
+
+\bibitem{wang2020dmve}
+J.~Wang, Q.~Zhang, D.~Zhao, M.~Zhao, and J.~Hao, ``Dynamic horizon value estimation for model-based reinforcement learning,'' arXiv:2009.09593, 2020.
+
+\bibitem{wang2024coplanner}
+X.~Wang, R.~Zheng, Y.~Sun, R.~Jia, W.~Wongkamjan, H.~Xu, and F.~Huang, ``COPlanner: Plan to roll out conservatively but to explore optimistically for model-based RL,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2024.
+
+\bibitem{young2019}
+K.~Young and T.~Tian, ``MinAtar: An Atari-inspired testbed for thorough and reproducible reinforcement learning experiments,'' arXiv:1903.03176, 2019.
+
+\bibitem{wang2026aes}
+T.~Wang, Z.~Xia, X.~Chen, and S.~Liu, ``Tracking drift: Variation-aware entropy scheduling for non-stationary reinforcement learning,'' in \emph{Proc. 43rd Int. Conf. Mach. Learn. (ICML)}, PMLR, vol.~306, 2026. arXiv:2601.19624.
+
+\bibitem{tokic2010}
+M.~Tokic, ``Adaptive $\varepsilon$-greedy exploration in reinforcement learning based on value differences,'' in \emph{KI 2010: Advances in Artificial Intelligence}, LNCS vol.~6359, 2010, pp.~203--210.
+
+\bibitem{steinparz2022}
+C.~A. Steinparz, T.~Schmied, F.~Paischer, M.-C. Dinu, V.~P. Patil, A.~Bitto-Nemling, H.~Eghbal-zadeh, and S.~Hochreiter, ``Reactive exploration to cope with non-stationarity in lifelong reinforcement learning,'' in \emph{Proc. 1st Conf. Lifelong Learn. Agents (CoLLAs)}, PMLR, vol.~199, 2022, pp.~441--469.
+
+\bibitem{hafner2023}
+D.~Hafner, J.~Pasukonis, J.~Ba, and T.~Lillicrap, ``Mastering diverse domains through world models,'' arXiv:2301.04104, 2023.
+
+\bibitem{zollicoffer2025}
+G.~Zollicoffer, K.~Eaton, J.~C. Balloch, J.~Kim, W.~Zhou, R.~Wright, and M.~Riedl, ``Novelty detection in reinforcement learning with world models,'' in \emph{Proc. 42nd Int. Conf. Mach. Learn. (ICML)}, PMLR, vol.~267, 2025, pp.~80740--80758.
+
+\bibitem{wan2022loca}
+Y.~Wan, A.~Rahimi-Kalahroudi, J.~Rajendran, I.~Momennejad, S.~Chandar, and H.~van Seijen, ``Towards evaluating adaptivity of model-based reinforcement learning methods,'' in \emph{Proc. 39th Int. Conf. Mach. Learn. (ICML)}, PMLR, vol.~162, 2022.
+
+\bibitem{sekar2020}
+R.~Sekar, O.~Rybkin, K.~Daniilidis, P.~Abbeel, D.~Hafner, and D.~Pathak, ``Planning to explore via self-supervised world models,'' in \emph{Proc. 37th Int. Conf. Mach. Learn. (ICML)}, PMLR, vol.~119, 2020.
+
+\bibitem{efron1993}
+B.~Efron and R.~J. Tibshirani, \emph{An Introduction to the Bootstrap}. New York, NY, USA: Chapman \& Hall, 1993.
+
+\bibitem{agarwal2021}
+R.~Agarwal, M.~Schwarzer, P.~S. Castro, A.~Courville, and M.~G. Bellemare, ``Deep reinforcement learning at the edge of the statistical precipice,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~34, 2021.
+
+\bibitem{nikishin2022}
+E.~Nikishin, M.~Schwarzer, P.~D'Oro, P.-L. Bacon, and A.~Courville, ``The primacy bias in deep reinforcement learning,'' in \emph{Proc. 39th Int. Conf. Mach. Learn. (ICML)}, PMLR, vol.~162, 2022.
+
+\end{thebibliography}
+
+\end{document}
